@@ -1,0 +1,12 @@
+.tools/
+
+package-station-frontend/node_modules/
+package-station-frontend/dist/
+
+package-station-backend/target/
+package-station-backend/uploads/
+
+.idea/
+.vscode/
+*.log
+*.tmp

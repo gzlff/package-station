@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.station.mapper.PackageInfoMapper">
+
+    <resultMap id="PackageMap" type="com.station.entity.PackageInfo">
+        <id column="id" property="id"/>
+        <result column="tracking_no" property="trackingNo"/>
+        <result column="recipient_phone" property="recipientPhone"/>
+        <result column="recipient_name" property="recipientName"/>
+        <result column="courier_company_id" property="courierCompanyId"/>
+        <result column="courier_company_name" property="courierCompanyName"/>
+        <result column="shelf_location" property="shelfLocation"/>
+        <result column="status" property="status"/>
+        <result column="inbound_time" property="inboundTime"/>
+        <result column="outbound_time" property="outboundTime"/>
+        <result column="operator_id" property="operatorId"/>
+        <result column="operator_name" property="operatorName"/>
+        <result column="remark" property="remark"/>
+        <result column="create_time" property="createTime"/>
+        <result column="update_time" property="updateTime"/>
+        <result column="overdue" property="overdue"/>
+        <result column="overdue_hours" property="overdueHours"/>
+    </resultMap>
+
+    <resultMap id="PackageDetailMap" type="com.station.entity.PackageInfo" extends="PackageMap">
+        <collection property="imageUrls" ofType="string">
+            <result column="image_url"/>
+        </collection>
+    </resultMap>
+
+    <sql id="PackageColumns">
+        p.id, p.tracking_no, p.recipient_phone, p.recipient_name,
+        p.courier_company_id, p.courier_company_name, p.shelf_location,
+        p.status, p.inbound_time, p.outbound_time,
+        p.operator_id, p.operator_name, p.remark,
+        p.create_time, p.update_time,
+        CASE WHEN p.status = 0 AND p.inbound_time &lt; DATE_SUB(NOW(), INTERVAL 48 HOUR) THEN 1 ELSE 0 END AS overdue,
+        CASE WHEN p.status = 0 AND p.inbound_time &lt; DATE_SUB(NOW(), INTERVAL 48 HOUR)
+            THEN TIMESTAMPDIFF(HOUR, p.inbound_time, NOW()) - 48 ELSE 0 END AS overdue_hours
+    </sql>
+
+    <sql id="QueryCondition">
+        <where>
+            p.deleted = 0
+            <if test="query.trackingNo != null and query.trackingNo != ''">
+                AND p.tracking_no LIKE CONCAT('%', #{query.trackingNo}, '%')
+            </if>
+            <if test="query.recipientPhone != null and query.recipientPhone != ''">
+                AND p.recipient_phone LIKE CONCAT('%', #{query.recipientPhone}, '%')
+            </if>
+            <if test="query.status != null">
+                AND p.status = #{query.status}
+            </if>
+            <if test="query.courierCompanyId != null">
+                AND p.courier_company_id = #{query.courierCompanyId}
+            </if>
+            <if test="query.shelfLocation != null and query.shelfLocation != ''">
+                AND p.shelf_location LIKE CONCAT('%', #{query.shelfLocation}, '%')
+            </if>
+            <if test="query.overdueOnly != null and query.overdueOnly == true">
+                AND p.status = 0 AND p.inbound_time &lt; DATE_SUB(NOW(), INTERVAL 48 HOUR)
+            </if>
+            <if test="query.startTime != null and query.startTime != ''">
+                AND p.inbound_time &gt;= #{query.startTime}
+            </if>
+            <if test="query.endTime != null and query.endTime != ''">
+                AND p.inbound_time &lt;= #{query.endTime}
+            </if>
+        </where>
+    </sql>
+
+    <select id="selectPackagePage" resultMap="PackageMap">
+        SELECT
+        <include refid="PackageColumns"/>
+        FROM package_info p
+        <include refid="QueryCondition"/>
+        ORDER BY p.inbound_time DESC, p.id DESC
+    </select>
+
+    <select id="selectPendingByPhone" resultMap="PackageDetailMap">
+        SELECT
+        <include refid="PackageColumns"/>,
+        pi.image_url
+        FROM package_info p
+        LEFT JOIN package_image pi ON p.id = pi.package_id AND pi.deleted = 0
+        WHERE p.deleted = 0 AND p.status = 0 AND p.recipient_phone = #{phone}
+        ORDER BY p.inbound_time ASC
+    </select>
+
+    <select id="selectDetailById" resultMap="PackageDetailMap">
+        SELECT
+        <include refid="PackageColumns"/>,
+        pi.image_url
+        FROM package_info p
+        LEFT JOIN package_image pi ON p.id = pi.package_id AND pi.deleted = 0
+        WHERE p.deleted = 0 AND p.id = #{id}
+    </select>
+
+    <select id="selectDashboardStats" resultType="map">
+        SELECT
+            (SELECT COUNT(*) FROM package_info WHERE deleted = 0) AS totalPackages,
+            (SELECT COUNT(*) FROM package_info WHERE deleted = 0 AND status = 0) AS pendingPackages,
+            (SELECT COUNT(*) FROM package_info WHERE deleted = 0 AND status = 1) AS pickedPackages,
+            (SELECT COUNT(*) FROM package_info WHERE deleted = 0 AND status = 0
+                AND inbound_time &lt; DATE_SUB(NOW(), INTERVAL 48 HOUR)) AS overduePackages,
+            (SELECT COUNT(*) FROM package_info WHERE deleted = 0
+                AND DATE(inbound_time) = CURDATE()) AS todayInbound,
+            (SELECT COUNT(*) FROM package_info WHERE deleted = 0 AND status = 1
+                AND DATE(outbound_time) = CURDATE()) AS todayOutbound,
+            (SELECT COUNT(*) FROM sys_user WHERE deleted = 0) AS totalUsers,
+            (SELECT COUNT(*) FROM courier_company WHERE deleted = 0 AND status = 1) AS courierCount
+    </select>
+</mapper>
